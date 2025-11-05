@@ -1,0 +1,241 @@
+local Players = game:GetService("Players")
+local DataStoreService = game:GetService("DataStoreService")
+
+-- Reference to DataStore for saving/loading player stats
+local PlayerDataStore = DataStoreService:GetDataStore("LiftingSimulatorStats_V1")
+
+
+-- Todo: Add bigger numbers.
+local function formatNumber(value)
+	local abbreviations = {
+		{1e93, "TVG"},  -- Trigintillion
+		{1e90, "NVG"},  -- Novemvigintillion
+		{1e87, "OVG"},  -- Octovigintillion
+		{1e84, "SPG"},  -- Septenvigintillion
+		{1e81, "SVG"},  -- Sexvigintillion
+		{1e78, "QVG"},  -- Quinvigintillion
+		{1e75, "QTG"},  -- Quattuorvigintillion
+		{1e72, "TVG"},  -- Trevigintillion
+		{1e69, "DVG"},  -- Duovigintillion
+		{1e66, "UVG"},  -- Unvigintillion
+		{1e63, "VG"},   -- Vigintillion
+		{1e60, "ND"},   -- Novemdecillion
+		{1e57, "OD"},   -- Octodecillion
+		{1e54, "SD"},   -- Septendecillion
+		{1e51, "QD"},   -- Sexdecillion
+		{1e48, "QAD"},  -- Quindecillion
+		{1e45, "QTD"},  -- Quattuordecillion
+		{1e42, "TD"},   -- Tredecillion
+		{1e39, "DD"},   -- Duodecillion
+		{1e36, "UD"},   -- Undecillion
+		{1e33, "DC"},   -- Decillion
+		{1e30, "N"},    -- Nonillion
+		{1e27, "O"},    -- Octillion
+		{1e24, "SP"},   -- Septillion
+		{1e21, "SX"},   -- Sextillion
+		{1e18, "QT"},   -- Quintillion
+		{1e15, "QA"},   -- Quadrillion
+		{1e12, "T"},    -- Trillion
+		{1e9, "B"},     -- Billion
+		{1e6, "M"},     -- Million
+		{1e3, "K"}      -- Thousand
+	}
+
+	
+	if value < 1000 then
+		return tostring(math.floor(value))
+	end
+
+	
+	for _, data in ipairs(abbreviations) do
+		local threshold = data[1]
+		local suffix = data[2]
+
+		if value >= threshold then
+			local shortened = value / threshold
+			
+			if shortened < 10 then
+				return string.format("%.1f%s", shortened, suffix)
+			else
+				return string.format("%.0f%s", shortened, suffix)
+			end
+		end
+	end
+
+	return tostring(math.floor(value))
+end
+
+
+-- Loads player data from DataStore, with error handling
+local function loadPlayerData(player)
+	local userId = "Player_" .. player.UserId
+	local data = nil
+
+	local success, errorMessage = pcall(function()
+		data = PlayerDataStore:GetAsync(userId)
+	end)
+
+	if success then
+		if data then
+			
+			return {
+				Muscle = data.Muscle or 0,
+				Coins = data.Coins or 0,
+				Stage = data.Stage or 1
+			}
+		else
+			
+			return {
+				Muscle = 0,
+				Coins = 0,
+				Stage = 0
+			}
+		end
+	else
+		
+		warn("Failed to load data for " .. player.Name .. ": " .. tostring(errorMessage))
+		return {
+			Muscle = 0,
+			Coins = 0,
+			Stage = 0
+		}
+	end
+end
+
+local function savePlayerData(player)
+	local userId = "Player_" .. player.UserId
+	local leaderstats = player:FindFirstChild("leaderstats")
+
+	if not leaderstats then
+		warn("No leaderstats found for " .. player.Name)
+		return false
+	end
+
+	local muscleValue = player:GetAttribute("ActualMuscle") or 0
+	local coinsValue = player:GetAttribute("ActualCoins") or 0
+	local stageValue = leaderstats.Stage.Value or 1
+
+	local data = {
+		Muscle = muscleValue,
+		Coins = coinsValue,
+		Stage = stageValue
+	}
+
+	local success, errorMessage = pcall(function()
+		PlayerDataStore:SetAsync(userId, data)
+	end)
+
+	if success then
+		print("Successfully saved data for " .. player.Name)
+		return true
+	else
+		warn("Failed to save data for " .. player.Name .. ": " .. tostring(errorMessage))
+		return false
+	end
+end
+
+
+
+local function updateLeaderboardDisplay(player)
+	local leaderstats = player:FindFirstChild("leaderstats")
+	if not leaderstats then return end
+
+	local actualMuscle = player:GetAttribute("ActualMuscle") or 0
+	local actualCoins = player:GetAttribute("ActualCoins") or 0
+
+	leaderstats.Muscle.Value = formatNumber(actualMuscle)
+	leaderstats.Coins.Value = formatNumber(actualCoins)
+end
+
+
+local function updateMuscle(player, amount)
+	local currentMuscle = player:GetAttribute("ActualMuscle") or 0
+	local newMuscle = currentMuscle + amount
+
+	player:SetAttribute("ActualMuscle", newMuscle)
+	updateLeaderboardDisplay(player)
+
+	return newMuscle
+end
+
+local function updateCoins(player, amount)
+	local currentCoins = player:GetAttribute("ActualCoins") or 0
+	local newCoins = currentCoins + amount
+
+	player:SetAttribute("ActualCoins", newCoins)
+	updateLeaderboardDisplay(player)
+
+	return newCoins
+end
+
+local function updateStage(player, newStage)
+	local leaderstats = player:FindFirstChild("leaderstats")
+	if leaderstats then
+		leaderstats.Stage.Value = newStage
+	end
+
+	return newStage
+end
+
+
+
+Players.PlayerAdded:Connect(function(player)
+	-- Loads the players data
+	local data = loadPlayerData(player)
+
+	
+	local leaderstats = Instance.new("Folder")
+	leaderstats.Name = "leaderstats"
+	leaderstats.Parent = player
+
+	
+	local muscle = Instance.new("StringValue")
+	muscle.Name = "Muscle"
+	muscle.Value = formatNumber(data.Muscle)
+	muscle.Parent = leaderstats
+
+	
+	local coins = Instance.new("StringValue")
+	coins.Name = "Coins"
+	coins.Value = formatNumber(data.Coins)
+	coins.Parent = leaderstats
+
+	
+	local stage = Instance.new("IntValue")
+	stage.Name = "Stage"
+	stage.Value = data.Stage
+	stage.Parent = leaderstats
+
+	
+	player:SetAttribute("ActualMuscle", data.Muscle)
+	player:SetAttribute("ActualCoins", data.Coins)
+
+	print(player.Name .. " joined with Muscle: " .. data.Muscle .. ", Coins: " .. data.Coins .. ", Stage: " .. data.Stage)
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	-- Saves the players Data when leaving
+	savePlayerData(player)
+end)
+
+
+
+spawn(function()
+	while true do
+		wait(300) -- 5 minutes
+
+		for _, player in ipairs(Players:GetPlayers()) do
+			savePlayerData(player)
+		end
+
+		print("Auto-save completed for all players")
+	end
+end)
+
+
+_G.UpdateMuscle = updateMuscle
+_G.UpdateCoins = updateCoins
+_G.UpdateStage = updateStage
+_G.FormatNumber = formatNumber
+
+print("Leaderstats system initialized!")
